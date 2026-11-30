@@ -556,8 +556,8 @@ function ContentPicker() {
       <Modal
         isOpen={isOpen}
         onClose={close}
-        header={previewActivity || settingsActivity || editContentActivity || importCompleted || linkSelectionOpen ? null : 'Select Content'}
-        ariaLabel={settingsActivity ? 'Activity settings' : previewActivity ? 'Activity preview' : editContentActivity ? 'Open in MindTap' : importCompleted ? 'Import completed' : linkSelectionOpen ? 'Choose content to link' : undefined}
+        header={previewActivity || settingsActivity || editContentActivity || importCompleted || linkSelectionOpen ? null : 'Select MindTap Content'}
+        ariaLabel={settingsActivity ? 'Activity settings' : previewActivity ? 'Activity preview' : editContentActivity ? 'Open in MindTap' : importCompleted ? 'Import completed' : linkSelectionOpen ? 'Choose content to link' : 'Select MindTap Content'}
         headerLevel={2}
         size={ModalSize.large}
         className="magma-picker-modal"
