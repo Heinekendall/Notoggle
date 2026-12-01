@@ -28,14 +28,12 @@ import {
   FolderIcon,
   DeleteIcon,
   AssessmentIcon,
-  BookIcon,
   UnfoldMoreIcon,
   VisibilityIcon,
   ListIcon,
   FilterListIcon,
   SearchIcon,
   CalendarTodayIcon,
-  LinkIcon,
   MoreVertIcon,
   PrintIcon,
   AssignmentIcon,
@@ -45,6 +43,7 @@ import {
   AccessTimeIcon,
 } from 'react-magma-icons';
 import './picker.css';
+import linkStatusIcon from '../assets/Link.png';
 
 const activities = [
   { id: 'activity-1', title: 'Activity #1', due: 'Oct 29, 2024 @ 11:59 PM EDT', type: 'PRACTICE', points: '3' },
@@ -114,15 +113,18 @@ function FolderMenu({ title }) {
   );
 }
 
-function ActivityRow({ item, selected, onSelect, onPreview, onManageSettings, onEditContent }) {
+function ActivityRow({ item, selected, onSelect, onPreview, onManageSettings, onEditContent, dateOverride }) {
+  const dueText = dateOverride?.removeDates ? '' : dateOverride?.dueDate ? formatBulkDate(dateOverride.dueDate, dateOverride.dueTime) : dateOverride?.dueTime ? item.due.replace(/ @ .+$/, ` @ ${formatBulkTime(dateOverride.dueTime)} MT`) : item.due;
+  const availableText = dateOverride?.removeDates ? '' : dateOverride?.availableDate ? formatBulkDate(dateOverride.availableDate, dateOverride.availableTime) : dateOverride?.availableTime ? `@ ${formatBulkTime(dateOverride.availableTime)} MT` : '';
   return (
     <div className="activity-item">
       <div className="picker-row activity-row">
         <div className="row-check"><SelectBox label={`Select ${item.title}`} checked={selected} onChange={onSelect} /></div>
-        <div className="row-icon" aria-hidden="true"><LinkIcon size={20} /></div>
+        <div className="row-icon" aria-hidden="true"><img className="link-status-icon link-status-icon-small" src={linkStatusIcon} alt="" /></div>
         <div className="row-copy activity-preview-trigger" role="button" tabIndex={0} aria-label={`Preview ${item.title}`} onClick={onPreview} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onPreview(); } }}>
           <div className="activity-title">{item.title}</div>
-          <small>Due <a>{item.due}</a></small>
+          {availableText && <small>Available <a>{availableText}</a></small>}
+          {dueText && <small>Due <a>{dueText}</a></small>}
           <small className={item.type === 'COUNTS TOWARDS GRADE' ? 'grade-type' : ''}>{item.type}</small>
         </div>
         {item.unlock && <div className="unlock-stat">♙ Unlocks <a>{item.unlock}</a></div>}
@@ -135,6 +137,17 @@ function ActivityRow({ item, selected, onSelect, onPreview, onManageSettings, on
       {item.description && <div className="activity-description"><span>{item.description}</span><button className="row-expand" type="button" aria-label="Expand activity description">⌄</button></div>}
     </div>
   );
+}
+
+function formatBulkDate(date, time) {
+  const [year, month, day] = date.split('-').map(Number);
+  const dateText = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(new Date(year, month - 1, day, 12));
+  return `${dateText}${time ? ` @ ${formatBulkTime(time)} MT` : ''}`;
+}
+
+function formatBulkTime(time) {
+  const [hour, minute] = time.split(':').map(Number);
+  return new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' }).format(new Date(2000, 0, 1, hour, minute));
 }
 
 const accommodationStudents = [
@@ -213,7 +226,7 @@ function AccommodationRemoval({ label }) {
   return <Checkbox ariaLabel={label} labelText={label} checked={checked} onChange={event => setChecked(event.target.checked)} containerStyle={{ margin: 0 }} />;
 }
 
-function BulkDatesModal({ isOpen, activityCount, onClose, onBack }) {
+function BulkDatesModal({ isOpen, activityCount, onClose, onBack, onSave }) {
   const [dateMode, setDateMode] = useState('select');
   const [availableDate, setAvailableDate] = useState('');
   const [availableTime, setAvailableTime] = useState('');
@@ -257,7 +270,7 @@ function BulkDatesModal({ isOpen, activityCount, onClose, onBack }) {
           </div>
         </>}
       </div>
-      <div className="bulk-dates-actions"><Button color={ButtonColor.secondary} size={ButtonSize.medium} onClick={onClose}>Cancel</Button><Button color={ButtonColor.primary} size={ButtonSize.medium} onClick={onClose}>Save</Button></div>
+      <div className="bulk-dates-actions"><Button color={ButtonColor.secondary} size={ButtonSize.medium} onClick={onClose}>Cancel</Button><Button color={ButtonColor.primary} size={ButtonSize.medium} onClick={() => onSave({ dateMode, availableDate, availableTime, dueDate, dueTime })}>Save</Button></div>
     </div>
   </Modal>;
 }
@@ -408,6 +421,8 @@ function ContentPicker() {
   const [isOpen, setIsOpen] = useState(false);
   const [contentSelectorMode, setContentSelectorMode] = useState(false);
   const [isDatesOpen, setIsDatesOpen] = useState(false);
+  const [datesSavedCount, setDatesSavedCount] = useState(0);
+  const [dateOverrides, setDateOverrides] = useState(() => ({}));
   const [activeView, setActiveView] = useState('list');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [contentTypeFilter, setContentTypeFilter] = useState('all');
@@ -426,6 +441,20 @@ function ContentPicker() {
   const [includeGradebookSync, setIncludeGradebookSync] = useState(true);
   const [importCompleted, setImportCompleted] = useState(false);
 
+  useEffect(() => {
+    if (!datesSavedCount) return;
+    const toast = document.querySelector('.bulk-date-success');
+    const actionBar = document.querySelector('.bulk-action-bar');
+    const actionBarRect = actionBar && actionBar.getBoundingClientRect().height > 0 ? actionBar.getBoundingClientRect() : null;
+    if (toast) {
+      toast.style.bottom = actionBarRect ? `${Math.max(24, window.innerHeight - actionBarRect.top + 12)}px` : '24px';
+      toast.style.left = actionBarRect ? `${actionBarRect.left}px` : '24px';
+      toast.style.transform = 'none';
+    }
+    const timer = window.setTimeout(() => setDatesSavedCount(0), 5000);
+    return () => window.clearTimeout(timer);
+  }, [datesSavedCount]);
+
   const toggleSelection = useCallback(id => setSelected(current => {
     const next = new Set(current);
     if (next.has(id)) next.delete(id); else next.add(id);
@@ -440,6 +469,7 @@ function ContentPicker() {
   const allIds = useMemo(() => ['chapter-1',...chapter1DescendantIds,'chapter-2','learn-it','read-chapter',...activities.map(item => item.id),'study-it','flashcards','powerpoints', ...(showHidden ? ['hidden-resource'] : [])], [showHidden]);
   const folderSelectionIds = ['chapter-1',...chapter1Sections.map(section => section.id),'chapter-2','learn-it','study-it'];
   const activitySelectionIds = [...chapter1Sections.flatMap(section => [...(section.reading ? [section.reading.id] : []), ...section.activities.map(item => item.id), ...(section.resources || []).map(item => item.id)]),'read-chapter',...activities.map(item => item.id),'flashcards','powerpoints','hidden-resource'];
+  const selectedDateIds = activitySelectionIds.filter(id => selected.has(id));
   const showActivityContent = contentTypeFilter !== 'readings' && availabilityFilter !== 'unavailable';
   const showReadingContent = contentTypeFilter !== 'activities' && availabilityFilter !== 'unavailable';
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -596,8 +626,8 @@ function ContentPicker() {
                   {chapter1Sections.filter(showChapter1Section).map(section => <React.Fragment key={section.id}>
                     <TreeHeading id={section.id} level={1} label={section.label} count={section.activities.length + (section.resources || []).length} expanded={expanded[section.key] || Boolean(normalizedQuery)} selected={selected.has(section.id)} onSelect={toggleChecked(section.id,[section.id,...(section.reading ? [section.reading.id] : []),...section.activities.map(item => item.id),...(section.resources || []).map(item => item.id)])} onToggle={() => setExpanded(value => ({ ...value, [section.key]: !value[section.key] }))} />
                     {(expanded[section.key] || normalizedQuery) && <div className="activity-list" id={`${section.id}-content`}>
-                      {section.reading && showReadingContent && (!normalizedQuery || matchesSearch('Chapter 1') || matchesSearch(section.label) || matchesSearch(section.reading.title)) && <div className="picker-row read-row"><div className="row-check"><SelectBox label={`Select ${section.reading.title}`} checked={selected.has(section.reading.id)} onChange={toggleChecked(section.reading.id)} /></div><div className="row-icon" aria-hidden="true"><BookIcon size={24} /></div><div className="row-copy">{section.reading.title}</div><button className="row-menu" type="button" aria-label={`${section.reading.title} options`}><MoreVertIcon size={16} /></button></div>}
-                      {section.activities.filter(item => !normalizedQuery || matchesSearch('Chapter 1') || matchesSearch(section.label) || matchesSearch(item.title)).map(item => <ActivityRow key={item.id} item={item} selected={selected.has(item.id)} onSelect={toggleChecked(item.id)} onPreview={() => setPreviewActivity(item)} onManageSettings={() => setSettingsActivity(item)} onEditContent={() => setEditContentActivity(item)} />)}
+                      {section.reading && showReadingContent && (!normalizedQuery || matchesSearch('Chapter 1') || matchesSearch(section.label) || matchesSearch(section.reading.title)) && <div className="picker-row read-row"><div className="row-check"><SelectBox label={`Select ${section.reading.title}`} checked={selected.has(section.reading.id)} onChange={toggleChecked(section.reading.id)} /></div><div className="row-icon" aria-hidden="true"><img className="link-status-icon" src={linkStatusIcon} alt="" /></div><div className="row-copy">{section.reading.title}</div><button className="row-menu" type="button" aria-label={`${section.reading.title} options`}><MoreVertIcon size={16} /></button></div>}
+                      {section.activities.filter(item => !normalizedQuery || matchesSearch('Chapter 1') || matchesSearch(section.label) || matchesSearch(item.title)).map(item => <ActivityRow key={item.id} item={item} selected={selected.has(item.id)} dateOverride={dateOverrides[item.id]} onSelect={toggleChecked(item.id)} onPreview={() => setPreviewActivity(item)} onManageSettings={() => setSettingsActivity(item)} onEditContent={() => setEditContentActivity(item)} />)}
                       {(section.resources || []).filter(item => !normalizedQuery || matchesSearch('Chapter 1') || matchesSearch(section.label) || matchesSearch(item.title)).map(item => <div key={item.id} className="picker-row read-row"><div className="row-check"><SelectBox label={`Select ${item.title}`} checked={selected.has(item.id)} onChange={toggleChecked(item.id)} /></div><div className="row-icon">{item.icon === 'flashcards' ? '▣?' : '▤'}</div><div className="row-copy">{item.title}</div><button className="row-menu" type="button" aria-label={`${item.title} options`}>⋮</button></div>)}
                     </div>}
                   </React.Fragment>)}
@@ -608,8 +638,8 @@ function ContentPicker() {
                 {(expanded.chapter2 || normalizedQuery) && <div className="tree-children" id="chapter2-content">
                   {showLearnIt && <TreeHeading id="learnIt" level={1} label="Learn It" count="7" expanded={expanded.learnIt || Boolean(normalizedQuery)} selected={selected.has('learn-it')} onSelect={toggleChecked('learn-it',['learn-it','read-chapter',...activities.map(item => item.id)])} onToggle={() => setExpanded(value => ({ ...value, learnIt: !value.learnIt }))} />}
                   {(expanded.learnIt || normalizedQuery) && showLearnIt && <div className="activity-list" id="learnIt-content">
-                    {visibleReadChapter && (showAllChapter2 || matchesSearch('Learn It') || matchesSearch('Read Chapter #')) && <div className="picker-row read-row"><div className="row-check"><SelectBox label="Select Read Chapter #" checked={selected.has('read-chapter')} onChange={toggleChecked('read-chapter')} /></div><div className="row-icon" aria-hidden="true"><BookIcon size={24} /></div><div className="row-copy">Read Chapter #</div><button className="row-menu" type="button" aria-label="Read Chapter options"><MoreVertIcon size={16} /></button></div>}
-                    {visibleActivities.filter(item => !normalizedQuery || showAllChapter2 || matchesSearch('Learn It') || matchesSearch(item.title)).map(item => <ActivityRow key={item.id} item={item} selected={selected.has(item.id)} onSelect={toggleChecked(item.id)} onPreview={() => setPreviewActivity(item)} onManageSettings={() => setSettingsActivity(item)} onEditContent={() => setEditContentActivity(item)} />)}
+                    {visibleReadChapter && (showAllChapter2 || matchesSearch('Learn It') || matchesSearch('Read Chapter #')) && <div className="picker-row read-row"><div className="row-check"><SelectBox label="Select Read Chapter #" checked={selected.has('read-chapter')} onChange={toggleChecked('read-chapter')} /></div><div className="row-icon" aria-hidden="true"><img className="link-status-icon" src={linkStatusIcon} alt="" /></div><div className="row-copy">Read Chapter #</div><button className="row-menu" type="button" aria-label="Read Chapter options"><MoreVertIcon size={16} /></button></div>}
+                    {visibleActivities.filter(item => !normalizedQuery || showAllChapter2 || matchesSearch('Learn It') || matchesSearch(item.title)).map(item => <ActivityRow key={item.id} item={item} selected={selected.has(item.id)} dateOverride={dateOverrides[item.id]} onSelect={toggleChecked(item.id)} onPreview={() => setPreviewActivity(item)} onManageSettings={() => setSettingsActivity(item)} onEditContent={() => setEditContentActivity(item)} />)}
                   </div>}
                   {showStudyIt && <TreeHeading id="studyIt" level={1} label="Study It" count="7" expanded={expanded.studyIt || Boolean(normalizedQuery)} selected={selected.has('study-it')} onSelect={toggleChecked('study-it',['study-it','flashcards','powerpoints',...(showHidden?['hidden-resource']:[])])} onToggle={() => setExpanded(value => ({ ...value, studyIt: !value.studyIt }))} />}
                   {(expanded.studyIt || normalizedQuery) && showStudyIt && <div className="activity-list" id="studyIt-content">
@@ -651,7 +681,15 @@ function ContentPicker() {
           </div>
         </div>}
       </Modal>
-      <BulkDatesModal isOpen={isDatesOpen} activityCount={selected.size} onClose={() => setIsDatesOpen(false)} onBack={() => { setIsDatesOpen(false); setIsOpen(true); }} />
+      <BulkDatesModal isOpen={isDatesOpen} activityCount={selectedDateIds.length} onClose={() => setIsDatesOpen(false)} onBack={() => { setIsDatesOpen(false); setIsOpen(true); }} onSave={values => { setDateOverrides(current => {
+        const next = { ...current };
+        selectedDateIds.forEach(id => {
+          if (values.dateMode === 'remove') next[id] = { removeDates: true };
+          else next[id] = { ...(current[id] || {}), removeDates: false, ...(values.availableDate ? { availableDate: values.availableDate, availableTime: values.availableTime } : {}), ...(values.availableTime && !values.availableDate ? { availableTime: values.availableTime } : {}), ...(values.dueDate ? { dueDate: values.dueDate, dueTime: values.dueTime } : {}), ...(values.dueTime && !values.dueDate ? { dueTime: values.dueTime } : {}) };
+        });
+        return next;
+      }); setDatesSavedCount(selectedDateIds.length); setIsDatesOpen(false); setIsOpen(true); }} />
+      {datesSavedCount > 0 && <div className="bulk-date-success" role="status" aria-live="polite"><span className="bulk-date-success-icon" aria-hidden="true">ℹ</span><span>{datesSavedCount} {datesSavedCount === 1 ? 'activity' : 'activities'} updated</span><button type="button" className="bulk-date-success-dismiss" aria-label="Dismiss notification" onClick={() => setDatesSavedCount(0)}>×</button></div>}
     </ThemeContext.Provider>
   );
 }
