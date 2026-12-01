@@ -461,7 +461,10 @@ function ContentPicker() {
     const hasSelectedFolder = folderSelectionIds.some(id => selected.has(id));
     const hasSelectedActivity = activitySelectionIds.some(id => selected.has(id));
     if (hasSelectedFolder && hasSelectedActivity) setLinkSelectionOpen(true);
-    else setImportCompleted(true);
+    else {
+      setSelected(new Set());
+      setImportCompleted(true);
+    }
   };
 
   useEffect(() => {
@@ -564,7 +567,7 @@ function ContentPicker() {
         containerStyle={{ display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', padding: 0 }}
         style={{ width: importCompleted ? 'min(480px, calc(100vw - 24px))' : linkSelectionOpen ? 'min(660px, calc(100vw - 24px))' : editContentActivity ? 'min(767px, calc(100vw - 24px))' : settingsActivity ? 'min(954px, calc(100vw - 40px))' : 'min(890px, calc(100vw - 40px))', maxWidth: importCompleted ? '480px' : linkSelectionOpen ? '660px' : editContentActivity ? '767px' : settingsActivity ? '954px' : '890px', height: importCompleted ? 'min(200px, calc(100vh - 24px))' : linkSelectionOpen ? 'min(360px, calc(100vh - 24px))' : editContentActivity ? 'min(404px, calc(100vh - 24px))' : settingsActivity ? 'min(593px, calc(100vh - 40px))' : 'min(560px, calc(100vh - 40px))', display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: 0, margin: 0 }}
       >
-        {importCompleted ? <ImportCompleted onReturn={() => setImportCompleted(false)} onViewLinks={() => { setIsOpen(false); setImportCompleted(false); document.querySelector('.course-nav a[data-view="modules"]')?.click(); }} /> : linkSelectionOpen ? <LinkSelectionDialog includeFolder={includeFolderLink} includeActivities={includeActivityLinks} includeGradebookSync={includeGradebookSync} onToggleFolder={() => setIncludeFolderLink(value => !value)} onToggleActivities={() => setIncludeActivityLinks(value => !value)} onToggleGradebookSync={() => setIncludeGradebookSync(value => !value)} onCancel={() => setLinkSelectionOpen(false)} onImport={() => { setLinkSelectionOpen(false); setImportCompleted(true); }} /> : editContentActivity ? <EditActivityContentDialog activity={editContentActivity} onBack={() => setEditContentActivity(null)} /> : settingsActivity ? <ActivitySettings activity={settingsActivity} onBack={() => setSettingsActivity(null)} /> : previewActivity ? <ActivityPreview activity={previewActivity} onBack={backToPicker} /> : <div className="picker-shell">
+        {importCompleted ? <ImportCompleted onReturn={() => setImportCompleted(false)} onViewLinks={() => { setIsOpen(false); setImportCompleted(false); document.querySelector('.course-nav a[data-view="modules"]')?.click(); }} /> : linkSelectionOpen ? <LinkSelectionDialog includeFolder={includeFolderLink} includeActivities={includeActivityLinks} includeGradebookSync={includeGradebookSync} onToggleFolder={() => setIncludeFolderLink(value => !value)} onToggleActivities={() => setIncludeActivityLinks(value => !value)} onToggleGradebookSync={() => setIncludeGradebookSync(value => !value)} onCancel={() => setLinkSelectionOpen(false)} onImport={() => { setLinkSelectionOpen(false); setSelected(new Set()); setImportCompleted(true); }} /> : editContentActivity ? <EditActivityContentDialog activity={editContentActivity} onBack={() => setEditContentActivity(null)} /> : settingsActivity ? <ActivitySettings activity={settingsActivity} onBack={() => setSettingsActivity(null)} /> : previewActivity ? <ActivityPreview activity={previewActivity} onBack={backToPicker} /> : <div className="picker-shell">
           <div className="picker-search">
             <input type="search" aria-label="Search content" placeholder="Search" value={searchQuery} onChange={event => setSearchQuery(event.target.value)} />
             <SearchIcon size={18} aria-hidden="true" />
