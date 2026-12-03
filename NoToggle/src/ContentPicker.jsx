@@ -28,6 +28,8 @@ import {
   FolderIcon,
   DeleteIcon,
   AssessmentIcon,
+  QuizIcon,
+  ArtTrackIcon,
   UnfoldMoreIcon,
   VisibilityIcon,
   ListIcon,
@@ -35,6 +37,7 @@ import {
   SearchIcon,
   CalendarTodayIcon,
   MoreVertIcon,
+  BookIcon,
   PrintIcon,
   AssignmentIcon,
   PersonIcon,
@@ -43,7 +46,7 @@ import {
   AccessTimeIcon,
 } from 'react-magma-icons';
 import './picker.css';
-import linkStatusIcon from '../assets/Link.png';
+import canvasLogo from '../assets/Canvas.png';
 
 const activities = [
   { id: 'activity-1', title: 'Activity #1', due: 'Oct 29, 2024 @ 11:59 PM EDT', type: 'PRACTICE', points: '3' },
@@ -113,20 +116,21 @@ function FolderMenu({ title }) {
   );
 }
 
-function ActivityRow({ item, selected, onSelect, onPreview, onManageSettings, onEditContent, dateOverride }) {
+function ActivityRow({ item, selected, linked, onSelect, onPreview, onManageSettings, onEditContent, dateOverride }) {
   const dueText = dateOverride?.removeDates ? '' : dateOverride?.dueDate ? formatBulkDate(dateOverride.dueDate, dateOverride.dueTime) : dateOverride?.dueTime ? item.due.replace(/ @ .+$/, ` @ ${formatBulkTime(dateOverride.dueTime)} MT`) : item.due;
   const availableText = dateOverride?.removeDates ? '' : dateOverride?.availableDate ? formatBulkDate(dateOverride.availableDate, dateOverride.availableTime) : dateOverride?.availableTime ? `@ ${formatBulkTime(dateOverride.availableTime)} MT` : '';
   return (
     <div className="activity-item">
       <div className="picker-row activity-row">
         <div className="row-check"><SelectBox label={`Select ${item.title}`} checked={selected} onChange={onSelect} /></div>
-        <div className="row-icon" aria-hidden="true"><img className="link-status-icon link-status-icon-small" src={linkStatusIcon} alt="" /></div>
+        <div className="row-icon" aria-hidden="true"><AssessmentIcon size={16} /></div>
         <div className="row-copy activity-preview-trigger" role="button" tabIndex={0} aria-label={`Preview ${item.title}`} onClick={onPreview} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onPreview(); } }}>
           <div className="activity-title">{item.title}</div>
           {availableText && <small>Available <a>{availableText}</a></small>}
           {dueText && <small>Due <a>{dueText}</a></small>}
           <small className={item.type === 'COUNTS TOWARDS GRADE' ? 'grade-type' : ''}>{item.type}</small>
         </div>
+        {linked && <div className="linked-status" aria-label="Linked to Canvas"><img src={canvasLogo} alt="" /><span>Linked</span></div>}
         {item.unlock && <div className="unlock-stat">♙ Unlocks <a>{item.unlock}</a></div>}
         {item.unlock && <div className="picker-stat"><b>•••</b><small>password<br />required</small></div>}
         <div className="picker-stat"><b>0%</b><small>submitted</small></div>
@@ -423,6 +427,8 @@ function ContentPicker() {
   const [isDatesOpen, setIsDatesOpen] = useState(false);
   const [datesSavedCount, setDatesSavedCount] = useState(0);
   const [dateOverrides, setDateOverrides] = useState(() => ({}));
+  const [linkedDateSavedCount, setLinkedDateSavedCount] = useState(0);
+  const [linkedContentIds, setLinkedContentIds] = useState(() => new Set(['c1-learn-reading', 'c1-study-flashcards-1', 'c1-study-flashcards-2']));
   const [activeView, setActiveView] = useState('list');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [contentTypeFilter, setContentTypeFilter] = useState('all');
@@ -455,6 +461,19 @@ function ContentPicker() {
     return () => window.clearTimeout(timer);
   }, [datesSavedCount]);
 
+  useEffect(() => {
+    if (!linkedDateSavedCount) return;
+    const linkedToast = document.querySelector('.bulk-date-linked-success');
+    const dateToast = document.querySelector('.bulk-date-success');
+    if (linkedToast && dateToast) {
+      const dateRect = dateToast.getBoundingClientRect();
+      linkedToast.style.bottom = `${window.innerHeight - dateRect.top + 8}px`;
+      linkedToast.style.left = dateToast.style.left || '24px';
+    }
+    const timer = window.setTimeout(() => setLinkedDateSavedCount(0), 5000);
+    return () => window.clearTimeout(timer);
+  }, [linkedDateSavedCount, datesSavedCount]);
+
   const toggleSelection = useCallback(id => setSelected(current => {
     const next = new Set(current);
     if (next.has(id)) next.delete(id); else next.add(id);
@@ -469,7 +488,10 @@ function ContentPicker() {
   const allIds = useMemo(() => ['chapter-1',...chapter1DescendantIds,'chapter-2','learn-it','read-chapter',...activities.map(item => item.id),'study-it','flashcards','powerpoints', ...(showHidden ? ['hidden-resource'] : [])], [showHidden]);
   const folderSelectionIds = ['chapter-1',...chapter1Sections.map(section => section.id),'chapter-2','learn-it','study-it'];
   const activitySelectionIds = [...chapter1Sections.flatMap(section => [...(section.reading ? [section.reading.id] : []), ...section.activities.map(item => item.id), ...(section.resources || []).map(item => item.id)]),'read-chapter',...activities.map(item => item.id),'flashcards','powerpoints','hidden-resource'];
+  const linkableContentIds = activitySelectionIds;
   const selectedDateIds = activitySelectionIds.filter(id => selected.has(id));
+  const selectedContentCount = selectedDateIds.length;
+  const markSelectedActivitiesLinked = () => setLinkedContentIds(current => new Set([...current, ...linkableContentIds.filter(id => selected.has(id))]));
   const showActivityContent = contentTypeFilter !== 'readings' && availabilityFilter !== 'unavailable';
   const showReadingContent = contentTypeFilter !== 'activities' && availabilityFilter !== 'unavailable';
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -492,6 +514,7 @@ function ContentPicker() {
     const hasSelectedActivity = activitySelectionIds.some(id => selected.has(id));
     if (hasSelectedFolder && hasSelectedActivity) setLinkSelectionOpen(true);
     else {
+      markSelectedActivitiesLinked();
       setSelected(new Set());
       setImportCompleted(true);
     }
@@ -597,7 +620,7 @@ function ContentPicker() {
         containerStyle={{ display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', padding: 0 }}
         style={{ width: importCompleted ? 'min(480px, calc(100vw - 24px))' : linkSelectionOpen ? 'min(660px, calc(100vw - 24px))' : editContentActivity ? 'min(767px, calc(100vw - 24px))' : settingsActivity ? 'min(954px, calc(100vw - 40px))' : 'min(890px, calc(100vw - 40px))', maxWidth: importCompleted ? '480px' : linkSelectionOpen ? '660px' : editContentActivity ? '767px' : settingsActivity ? '954px' : '890px', height: importCompleted ? 'min(200px, calc(100vh - 24px))' : linkSelectionOpen ? 'min(360px, calc(100vh - 24px))' : editContentActivity ? 'min(404px, calc(100vh - 24px))' : settingsActivity ? 'min(593px, calc(100vh - 40px))' : 'min(560px, calc(100vh - 40px))', display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: 0, margin: 0 }}
       >
-        {importCompleted ? <ImportCompleted onReturn={() => setImportCompleted(false)} onViewLinks={() => { setIsOpen(false); setImportCompleted(false); document.querySelector('.course-nav a[data-view="modules"]')?.click(); }} /> : linkSelectionOpen ? <LinkSelectionDialog includeFolder={includeFolderLink} includeActivities={includeActivityLinks} includeGradebookSync={includeGradebookSync} onToggleFolder={() => setIncludeFolderLink(value => !value)} onToggleActivities={() => setIncludeActivityLinks(value => !value)} onToggleGradebookSync={() => setIncludeGradebookSync(value => !value)} onCancel={() => setLinkSelectionOpen(false)} onImport={() => { setLinkSelectionOpen(false); setSelected(new Set()); setImportCompleted(true); }} /> : editContentActivity ? <EditActivityContentDialog activity={editContentActivity} onBack={() => setEditContentActivity(null)} /> : settingsActivity ? <ActivitySettings activity={settingsActivity} onBack={() => setSettingsActivity(null)} /> : previewActivity ? <ActivityPreview activity={previewActivity} onBack={backToPicker} /> : <div className="picker-shell">
+        {importCompleted ? <ImportCompleted onReturn={() => setImportCompleted(false)} onViewLinks={() => { setIsOpen(false); setImportCompleted(false); document.querySelector('.course-nav a[data-view="modules"]')?.click(); }} /> : linkSelectionOpen ? <LinkSelectionDialog includeFolder={includeFolderLink} includeActivities={includeActivityLinks} includeGradebookSync={includeGradebookSync} onToggleFolder={() => setIncludeFolderLink(value => !value)} onToggleActivities={() => setIncludeActivityLinks(value => !value)} onToggleGradebookSync={() => setIncludeGradebookSync(value => !value)} onCancel={() => setLinkSelectionOpen(false)} onImport={() => { markSelectedActivitiesLinked(); setLinkSelectionOpen(false); setSelected(new Set()); setImportCompleted(true); }} /> : editContentActivity ? <EditActivityContentDialog activity={editContentActivity} onBack={() => setEditContentActivity(null)} /> : settingsActivity ? <ActivitySettings activity={settingsActivity} onBack={() => setSettingsActivity(null)} /> : previewActivity ? <ActivityPreview activity={previewActivity} onBack={backToPicker} /> : <div className="picker-shell">
           <div className="picker-search">
             <input type="search" aria-label="Search content" placeholder="Search" value={searchQuery} onChange={event => setSearchQuery(event.target.value)} />
             <SearchIcon size={18} aria-hidden="true" />
@@ -626,9 +649,9 @@ function ContentPicker() {
                   {chapter1Sections.filter(showChapter1Section).map(section => <React.Fragment key={section.id}>
                     <TreeHeading id={section.id} level={1} label={section.label} count={section.activities.length + (section.resources || []).length} expanded={expanded[section.key] || Boolean(normalizedQuery)} selected={selected.has(section.id)} onSelect={toggleChecked(section.id,[section.id,...(section.reading ? [section.reading.id] : []),...section.activities.map(item => item.id),...(section.resources || []).map(item => item.id)])} onToggle={() => setExpanded(value => ({ ...value, [section.key]: !value[section.key] }))} />
                     {(expanded[section.key] || normalizedQuery) && <div className="activity-list" id={`${section.id}-content`}>
-                      {section.reading && showReadingContent && (!normalizedQuery || matchesSearch('Chapter 1') || matchesSearch(section.label) || matchesSearch(section.reading.title)) && <div className="picker-row read-row"><div className="row-check"><SelectBox label={`Select ${section.reading.title}`} checked={selected.has(section.reading.id)} onChange={toggleChecked(section.reading.id)} /></div><div className="row-icon" aria-hidden="true"><img className="link-status-icon" src={linkStatusIcon} alt="" /></div><div className="row-copy">{section.reading.title}</div><button className="row-menu" type="button" aria-label={`${section.reading.title} options`}><MoreVertIcon size={16} /></button></div>}
-                      {section.activities.filter(item => !normalizedQuery || matchesSearch('Chapter 1') || matchesSearch(section.label) || matchesSearch(item.title)).map(item => <ActivityRow key={item.id} item={item} selected={selected.has(item.id)} dateOverride={dateOverrides[item.id]} onSelect={toggleChecked(item.id)} onPreview={() => setPreviewActivity(item)} onManageSettings={() => setSettingsActivity(item)} onEditContent={() => setEditContentActivity(item)} />)}
-                      {(section.resources || []).filter(item => !normalizedQuery || matchesSearch('Chapter 1') || matchesSearch(section.label) || matchesSearch(item.title)).map(item => <div key={item.id} className="picker-row read-row"><div className="row-check"><SelectBox label={`Select ${item.title}`} checked={selected.has(item.id)} onChange={toggleChecked(item.id)} /></div><div className="row-icon">{item.icon === 'flashcards' ? '▣?' : '▤'}</div><div className="row-copy">{item.title}</div><button className="row-menu" type="button" aria-label={`${item.title} options`}>⋮</button></div>)}
+                      {section.reading && showReadingContent && (!normalizedQuery || matchesSearch('Chapter 1') || matchesSearch(section.label) || matchesSearch(section.reading.title)) && <div className={`picker-row read-row${linkedContentIds.has(section.reading.id) ? ' is-linked' : ''}`}><div className="row-check"><SelectBox label={`Select ${section.reading.title}`} checked={selected.has(section.reading.id)} onChange={toggleChecked(section.reading.id)} /></div><div className="row-icon" aria-hidden="true"><BookIcon size={24} /></div><div className="row-copy">{section.reading.title}</div>{linkedContentIds.has(section.reading.id) && <div className="linked-status" aria-label="Linked to Canvas"><img src={canvasLogo} alt="" /><span>Linked</span></div>}<button className="row-menu" type="button" aria-label={`${section.reading.title} options`}><MoreVertIcon size={16} /></button></div>}
+                      {section.activities.filter(item => !normalizedQuery || matchesSearch('Chapter 1') || matchesSearch(section.label) || matchesSearch(item.title)).map(item => <ActivityRow key={item.id} item={item} selected={selected.has(item.id)} linked={linkedContentIds.has(item.id)} dateOverride={dateOverrides[item.id]} onSelect={toggleChecked(item.id)} onPreview={() => setPreviewActivity(item)} onManageSettings={() => setSettingsActivity(item)} onEditContent={() => setEditContentActivity(item)} />)}
+                      {(section.resources || []).filter(item => !normalizedQuery || matchesSearch('Chapter 1') || matchesSearch(section.label) || matchesSearch(item.title)).map(item => <div key={item.id} className={`picker-row read-row${linkedContentIds.has(item.id) ? ' is-linked' : ''}`}><div className="row-check"><SelectBox label={`Select ${item.title}`} checked={selected.has(item.id)} onChange={toggleChecked(item.id)} /></div><div className="row-icon" aria-hidden="true">{item.icon === 'flashcards' ? <QuizIcon size={24} /> : item.icon === 'powerpoint' ? <ArtTrackIcon size={24} /> : <BookIcon size={24} />}</div><div className="row-copy">{item.title}</div>{linkedContentIds.has(item.id) && <div className="linked-status" aria-label="Linked to Canvas"><img src={canvasLogo} alt="" /><span>Linked</span></div>}<button className="row-menu" type="button" aria-label={`${item.title} options`}>⋮</button></div>)}
                     </div>}
                   </React.Fragment>)}
                 </div>}
@@ -638,23 +661,23 @@ function ContentPicker() {
                 {(expanded.chapter2 || normalizedQuery) && <div className="tree-children" id="chapter2-content">
                   {showLearnIt && <TreeHeading id="learnIt" level={1} label="Learn It" count="7" expanded={expanded.learnIt || Boolean(normalizedQuery)} selected={selected.has('learn-it')} onSelect={toggleChecked('learn-it',['learn-it','read-chapter',...activities.map(item => item.id)])} onToggle={() => setExpanded(value => ({ ...value, learnIt: !value.learnIt }))} />}
                   {(expanded.learnIt || normalizedQuery) && showLearnIt && <div className="activity-list" id="learnIt-content">
-                    {visibleReadChapter && (showAllChapter2 || matchesSearch('Learn It') || matchesSearch('Read Chapter #')) && <div className="picker-row read-row"><div className="row-check"><SelectBox label="Select Read Chapter #" checked={selected.has('read-chapter')} onChange={toggleChecked('read-chapter')} /></div><div className="row-icon" aria-hidden="true"><img className="link-status-icon" src={linkStatusIcon} alt="" /></div><div className="row-copy">Read Chapter #</div><button className="row-menu" type="button" aria-label="Read Chapter options"><MoreVertIcon size={16} /></button></div>}
-                    {visibleActivities.filter(item => !normalizedQuery || showAllChapter2 || matchesSearch('Learn It') || matchesSearch(item.title)).map(item => <ActivityRow key={item.id} item={item} selected={selected.has(item.id)} dateOverride={dateOverrides[item.id]} onSelect={toggleChecked(item.id)} onPreview={() => setPreviewActivity(item)} onManageSettings={() => setSettingsActivity(item)} onEditContent={() => setEditContentActivity(item)} />)}
+                    {visibleReadChapter && (showAllChapter2 || matchesSearch('Learn It') || matchesSearch('Read Chapter #')) && <div className={`picker-row read-row${linkedContentIds.has('read-chapter') ? ' is-linked' : ''}`}><div className="row-check"><SelectBox label="Select Read Chapter #" checked={selected.has('read-chapter')} onChange={toggleChecked('read-chapter')} /></div><div className="row-icon" aria-hidden="true"><BookIcon size={24} /></div><div className="row-copy">Read Chapter #</div>{linkedContentIds.has('read-chapter') && <div className="linked-status" aria-label="Linked to Canvas"><img src={canvasLogo} alt="" /><span>Linked</span></div>}<button className="row-menu" type="button" aria-label="Read Chapter options"><MoreVertIcon size={16} /></button></div>}
+                    {visibleActivities.filter(item => !normalizedQuery || showAllChapter2 || matchesSearch('Learn It') || matchesSearch(item.title)).map(item => <ActivityRow key={item.id} item={item} selected={selected.has(item.id)} linked={linkedContentIds.has(item.id)} dateOverride={dateOverrides[item.id]} onSelect={toggleChecked(item.id)} onPreview={() => setPreviewActivity(item)} onManageSettings={() => setSettingsActivity(item)} onEditContent={() => setEditContentActivity(item)} />)}
                   </div>}
                   {showStudyIt && <TreeHeading id="studyIt" level={1} label="Study It" count="7" expanded={expanded.studyIt || Boolean(normalizedQuery)} selected={selected.has('study-it')} onSelect={toggleChecked('study-it',['study-it','flashcards','powerpoints',...(showHidden?['hidden-resource']:[])])} onToggle={() => setExpanded(value => ({ ...value, studyIt: !value.studyIt }))} />}
                   {(expanded.studyIt || normalizedQuery) && showStudyIt && <div className="activity-list" id="studyIt-content">
-                    {visibleStudyItems.filter(id => !normalizedQuery || showAllChapter2 || matchesSearch('Study It') || matchesSearch(id === 'flashcards' ? 'Flashcards' : id === 'powerpoints' ? 'PowerPoints' : 'Hidden Resource')).map((id,index) => <div key={id} className="picker-row read-row"><div className="row-check"><SelectBox label={`Select ${id}`} checked={selected.has(id)} onChange={toggleChecked(id)} /></div><div className="row-icon">{index===0?'▣?':'▤'}</div><div className="row-copy">{id==='flashcards'?'Flashcards':id==='powerpoints'?'PowerPoints':'Hidden Resource'}</div><button className="row-menu" type="button" aria-label={`${id} options`}>⋮</button></div>)}
+                    {visibleStudyItems.filter(id => !normalizedQuery || showAllChapter2 || matchesSearch('Study It') || matchesSearch(id === 'flashcards' ? 'Flashcards' : id === 'powerpoints' ? 'PowerPoints' : 'Hidden Resource')).map(id => <div key={id} className={`picker-row read-row${linkedContentIds.has(id) ? ' is-linked' : ''}`}><div className="row-check"><SelectBox label={`Select ${id}`} checked={selected.has(id)} onChange={toggleChecked(id)} /></div><div className="row-icon" aria-hidden="true">{id === 'flashcards' ? <QuizIcon size={24} /> : id === 'powerpoints' ? <ArtTrackIcon size={24} /> : <BookIcon size={24} />}</div><div className="row-copy">{id==='flashcards'?'Flashcards':id==='powerpoints'?'PowerPoints':'Hidden Resource'}</div>{linkedContentIds.has(id) && <div className="linked-status" aria-label="Linked to Canvas"><img src={canvasLogo} alt="" /><span>Linked</span></div>}<button className="row-menu" type="button" aria-label={`${id} options`}>⋮</button></div>)}
                   </div>}
                 </div>}
               </div>}
               {!searchHasResults && <p className="picker-no-results">No content found for “{searchQuery}”.</p>}
             </div>
           ) : <div className="week-placeholder">Week View</div>}
-          <div className={`picker-actions-row${selected.size > 0 ? ' has-selection' : ''}`}>
-          {selected.size > 0 && <div className="bulk-action-bar" role="toolbar" aria-label="Actions for selected content">
+          <div className={`picker-actions-row${selectedContentCount > 0 ? ' has-selection' : ''}`}>
+          {selectedContentCount > 0 && <div className="bulk-action-bar" role="toolbar" aria-label="Actions for selected content">
             <div className="bulk-selection-group">
               <button type="button" className="bulk-close" aria-label="Clear selection" onClick={() => setSelected(new Set())}>×</button>
-              <span className="bulk-selected-count">{selected.size} selected</span>
+              <span className="bulk-selected-count">{selectedContentCount} selected</span>
             </div>
             <span className="bulk-divider" aria-hidden="true" />
             <div className="bulk-action-buttons">
@@ -677,19 +700,20 @@ function ContentPicker() {
             <span className="bulk-divider" aria-hidden="true" />
             <button type="button" className="bulk-link-action" onClick={openLinkSelection}>Link to LMS</button>
           </div>}
-          <div className="picker-footer"><Button color={ButtonColor.primary} size={ButtonSize.medium} onClick={openLinkSelection} disabled={selected.size === 0}>Done</Button></div>
+          <div className="picker-footer"><Button color={ButtonColor.primary} size={ButtonSize.medium} onClick={openLinkSelection} disabled={selectedContentCount === 0}>Done</Button></div>
           </div>
         </div>}
       </Modal>
-      <BulkDatesModal isOpen={isDatesOpen} activityCount={selectedDateIds.length} onClose={() => setIsDatesOpen(false)} onBack={() => { setIsDatesOpen(false); setIsOpen(true); }} onSave={values => { setDateOverrides(current => {
+      <BulkDatesModal isOpen={isDatesOpen} activityCount={selectedDateIds.length} onClose={() => setIsDatesOpen(false)} onBack={() => { setIsDatesOpen(false); setIsOpen(true); }} onSave={values => { const linkedCount = selectedDateIds.filter(id => linkedContentIds.has(id)).length; setDateOverrides(current => {
         const next = { ...current };
         selectedDateIds.forEach(id => {
           if (values.dateMode === 'remove') next[id] = { removeDates: true };
           else next[id] = { ...(current[id] || {}), removeDates: false, ...(values.availableDate ? { availableDate: values.availableDate, availableTime: values.availableTime } : {}), ...(values.availableTime && !values.availableDate ? { availableTime: values.availableTime } : {}), ...(values.dueDate ? { dueDate: values.dueDate, dueTime: values.dueTime } : {}), ...(values.dueTime && !values.dueDate ? { dueTime: values.dueTime } : {}) };
         });
         return next;
-      }); setDatesSavedCount(selectedDateIds.length); setIsDatesOpen(false); setIsOpen(true); }} />
+      }); setDatesSavedCount(selectedDateIds.length); setLinkedDateSavedCount(linkedCount); setIsDatesOpen(false); setIsOpen(true); }} />
       {datesSavedCount > 0 && <div className="bulk-date-success" role="status" aria-live="polite"><span className="bulk-date-success-icon" aria-hidden="true">ℹ</span><span>{datesSavedCount} {datesSavedCount === 1 ? 'activity' : 'activities'} updated</span><button type="button" className="bulk-date-success-dismiss" aria-label="Dismiss notification" onClick={() => setDatesSavedCount(0)}>×</button></div>}
+      {linkedDateSavedCount > 0 && <div className="bulk-date-success bulk-date-linked-success" role="status" aria-live="polite"><span className="bulk-date-success-icon" aria-hidden="true">ℹ</span><span>LMS linked settings have been update</span><button type="button" className="bulk-date-success-dismiss" aria-label="Dismiss linked settings notification" onClick={() => setLinkedDateSavedCount(0)}>×</button></div>}
     </ThemeContext.Provider>
   );
 }
